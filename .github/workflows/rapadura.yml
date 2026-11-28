@@ -1,0 +1,39 @@
+name: Publish to rapadura
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: rapadura-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      # rapadura has no rewrite-to-index rule for single-page apps: a deep
+      # link (/base64-string-converter) is a 404. Serving the app as the 404
+      # page lets the router take over, although the status stays 404.
+      - run: cp dist/index.html dist/404.html
+      - name: Install the rapadura CLI
+        run: |
+          curl -fsSL https://agents.rapadura.net/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Publish
+        run: rapadura publish ./dist --site it-tools.rapadura.space -m "commit ${GITHUB_SHA::7}"
+        env:
+          RAPADURA_TOKEN: ${{ secrets.RAPADURA_TOKEN }}
